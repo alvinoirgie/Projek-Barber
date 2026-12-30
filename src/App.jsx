@@ -147,7 +147,10 @@ function BookingModal({ services, barbers, slots, onClose, settings, onRefresh }
   const [form, setForm] = useState({ name:"", phone:"", service:"", barber:"", date:"", slot:"", note:"" });
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const [created, setCreated] = useState(null);
+  const [proofFiles, setProofFiles] = useState([]);
+  const [proofMessage, setProofMessage] = useState("");
   const [error, setError] = useState("");
   const service = services.find(s => s.id === form.service);
   const availableSlots = slots.filter(s => s.slot_date === form.date && (!form.barber || !s.barber_id || s.barber_id === form.barber));
@@ -155,30 +158,47 @@ function BookingModal({ services, barbers, slots, onClose, settings, onRefresh }
 
   async function submitBooking() {
     if (!supabase) { setError("Hubungkan Supabase terlebih dahulu. Lihat README.md."); return; }
+    if (!service) { setError("Pilih layanan terlebih dahulu."); return; }
     setBusy(true); setError("");
     const code = "BRB-" + Math.random().toString(36).slice(2,8).toUpperCase();
+    const bookingId = crypto.randomUUID();
     const slot = slots.find(s => s.id === form.slot);
     const payload = {
-      booking_code: code, customer_name: form.name.trim(), customer_phone: form.phone.trim(),
+      id: bookingId, booking_code: code, customer_name: form.name.trim(), customer_phone: normalizePhone(form.phone),
       service_id: service.id, barber_id: form.barber || slot?.barber_id || null, slot_id: form.slot || null,
       booking_date: form.date, start_time: slot?.start_time || "10:00",
-      service_name: service.name, amount: Number(service.price), status: "pending",
+      service_name: service.name, amount: Number(service.price), amount_received: 0, status: "pending",
       payment_status: "unpaid", customer_note: form.note
     };
-    const { data, error: insertError } = await supabase.from("bookings").insert(payload).select().single();
-    if (insertError) { setError(insertError.message); setBusy(false); return; }
-    if (slot?.id) await supabase.from("availability_slots").update({is_available:false}).eq("id", slot.id);
-    setCreated({ ...payload, id: data.id });
+    const { error: insertError } = await supabase.from("bookings").insert(payload);
+    if (insertError) { setError(insertError.message.includes("slot") ? "Jadwal baru saja diambil customer lain. Pilih jam lain." : insertError.message); setBusy(false); return; }
+    setCreated(payload);
     setStep(4);
-    try {
-      const r = await fetch("/api/create-payment", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({
-        bookingId:data.id, bookingCode:code, amount:service.price, customerName:form.name, customerPhone:form.phone, serviceName:service.name
-      })});
-      const p = await r.json();
-      if (r.ok && p.redirect_url) window.location.href = p.redirect_url;
-      else setError(p.error || "Booking tersimpan, tetapi pembayaran belum dapat dibuat. Hubungi admin melalui WhatsApp.");
-    } catch { setError("Booking tersimpan, tetapi koneksi pembayaran gagal. Hubungi admin melalui WhatsApp."); }
-    setBusy(false); onRefresh?.();
+    setBusy(false);
+    onRefresh?.();
+  }
+
+  async function uploadProofs() {
+    if (!created || !proofFiles.length) { setProofMessage("Pilih minimal satu foto bukti pembayaran."); return; }
+    setUploadBusy(true); setProofMessage("");
+    let uploaded = 0;
+    for (const file of proofFiles) {
+      if (!file.type.startsWith("image/")) { setProofMessage("Hanya file gambar yang diperbolehkan."); continue; }
+      if (file.size > 5 * 1024 * 1024) { setProofMessage(`${file.name}: ukuran maksimal 5 MB.`); continue; }
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const storagePath = `${created.id}/${crypto.randomUUID()}-${safeName}`;
+      const { error: storageError } = await supabase.storage.from("payment-proofs").upload(storagePath, file, { contentType:file.type, upsert:false });
+      if (storageError) { setProofMessage(`Upload ${file.name} gagal: ${storageError.message}`); continue; }
+      const { error: rowError } = await supabase.from("payment_proofs").insert({ booking_id:created.id, customer_phone:created.customer_phone, storage_path:storagePath, original_name:file.name });
+      if (rowError) {
+        await supabase.storage.from("payment-proofs").remove([storagePath]);
+        setProofMessage(`Bukti ${file.name} gagal disimpan: ${rowError.message}`);
+        continue;
+      }
+      uploaded++;
+    }
+    if (uploaded) { setProofFiles([]); setProofMessage(`${uploaded} bukti pembayaran berhasil dikirim. Admin akan memeriksa pembayaran.`); }
+    setUploadBusy(false);
   }
 
   const next = () => {
@@ -197,10 +217,13 @@ function BookingModal({ services, barbers, slots, onClose, settings, onRefresh }
       {step === 2 && <div className="form-section"><label className="field-label">Pilih barber (opsional)</label><select value={form.barber} onChange={e => update("barber",e.target.value)}><option value="">Barber tersedia siapa saja</option>{barbers.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select><label className="field-label">Tanggal</label><input type="date" min={new Date().toISOString().slice(0,10)} value={form.date} onChange={e => {update("date",e.target.value);update("slot","");}}/><label className="field-label">Jam tersedia</label>{!form.date ? <p className="muted-box">Pilih tanggal untuk melihat slot yang tersedia.</p> : availableSlots.length ? <div className="time-grid">{availableSlots.map(s => <button key={s.id} className={form.slot === s.id ? "time-option selected" : "time-option"} onClick={() => update("slot",s.id)}>{String(s.start_time).slice(0,5)}</button>)}</div> : <p className="muted-box">Belum ada slot tersedia pada tanggal ini. Silakan hubungi kami melalui WhatsApp.</p>}</div>}
       {step === 3 && <div className="form-section"><label className="field-label">Nama lengkap</label><input value={form.name} onChange={e => update("name",e.target.value)} placeholder="Nama kamu"/><label className="field-label">Nomor WhatsApp</label><input value={form.phone} onChange={e => update("phone",e.target.value)} placeholder="08xxxxxxxxxx" inputMode="tel"/><label className="field-label">Catatan (opsional)</label><textarea value={form.note} onChange={e => update("note",e.target.value)} placeholder="Contoh: ingin low taper, bagian atas jangan terlalu pendek." rows="3"/></div>}
       {error && <div className="error-text">{error}</div>}
-      <div className="modal-actions">{step > 1 && <button className="button button-outline" onClick={() => setStep(step-1)}>Kembali</button>}{step < 3 ? <button className="button button-dark" onClick={next}>Lanjutkan <ArrowRight size={16}/></button> : <button className="button button-dark" disabled={busy} onClick={submitBooking}>{busy ? "Memproses..." : "Buat booking & bayar"} <ArrowRight size={16}/></button>}</div>
-      {step === 3 && <p className="tiny-note">Setelah booking dibuat, kamu akan diarahkan ke halaman pembayaran QRIS.</p>}
+      <div className="modal-actions">{step > 1 && <button className="button button-outline" onClick={() => setStep(step-1)}>Kembali</button>}{step < 3 ? <button className="button button-dark" onClick={next}>Lanjutkan <ArrowRight size={16}/></button> : <button className="button button-dark" disabled={busy} onClick={submitBooking}>{busy ? "Memproses..." : "Buat booking & lanjut bayar"} <ArrowRight size={16}/></button>}</div>
+      {step === 3 && <p className="tiny-note">Setelah booking dibuat, QRIS akan ditampilkan untuk pembayaran manual.</p>}
     </>}
-    {created && <div className="success-panel"><div className="success-icon"><Check/></div><h3>Booking kamu tercatat.</h3><p>Selesaikan pembayaran QRIS untuk mengonfirmasi jadwal.</p><div className="booking-code"><small>KODE BOOKING</small><strong>{created.booking_code}</strong></div><div className="summary-row"><span>Layanan</span><strong>{created.service_name}</strong></div><div className="summary-row"><span>Jadwal</span><strong>{created.booking_date} · {String(created.start_time).slice(0,5)}</strong></div><div className="summary-row total"><span>Total</span><strong>{money(created.amount)}</strong></div><a className="button button-outline full" href={waLink(settings.whatsapp_number,`Halo, saya ${created.customer_name}. Kode booking ${created.booking_code}. Saya ingin konfirmasi booking.`)} target="_blank" rel="noreferrer"><MessageCircle size={16}/> Konfirmasi via WhatsApp</a><p className="tiny-note">Simpan kode booking dan nomor WhatsApp yang kamu gunakan untuk mengecek reservasi.</p></div>}
+    {created && <div className="success-panel"><div className="success-icon"><Check/></div><h3>Booking kamu tercatat.</h3><p>Bayar sesuai total tagihan, lalu unggah bukti pembayaran di bawah.</p><div className="booking-code"><small>KODE BOOKING</small><strong>{created.booking_code}</strong></div><div className="summary-row"><span>Layanan</span><strong>{created.service_name}</strong></div><div className="summary-row"><span>Jadwal</span><strong>{created.booking_date} · {String(created.start_time).slice(0,5)}</strong></div><div className="summary-row total"><span>Total pembayaran</span><strong>{money(created.amount)}</strong></div>
+      <div className="qris-payment"><h3>Scan QRIS untuk membayar</h3><img src="/qris-barberly.jpg" alt="QRIS BARBERLY"/><p>Masukkan nominal <strong>{money(created.amount)}</strong> pada aplikasi pembayaran. Pastikan nama merchant sesuai sebelum membayar.</p></div>
+      <div className="proof-upload"><label className="field-label">Upload bukti pembayaran (bisa lebih dari satu foto)</label><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setProofFiles(Array.from(e.target.files || []))}/>{proofFiles.length>0&&<p className="tiny-note">{proofFiles.length} foto dipilih.</p>}<button className="button button-dark full" disabled={uploadBusy || !proofFiles.length} onClick={uploadProofs}>{uploadBusy ? "Mengunggah..." : "Kirim bukti pembayaran"} <ArrowRight size={16}/></button>{proofMessage&&<p className="tiny-note">{proofMessage}</p>}</div>
+      <a className="button button-outline full" href={waLink(settings.whatsapp_number,`Halo, saya ${created.customer_name}. Kode booking ${created.booking_code}. Saya sudah mengirim bukti pembayaran.`)} target="_blank" rel="noreferrer"><MessageCircle size={16}/> Hubungi barber via WhatsApp</a><p className="tiny-note">Booking belum dikonfirmasi sampai admin memeriksa pembayaran dan menekan ACC.</p></div>}
   </div></div>;
 }
 
@@ -231,8 +254,32 @@ function AdminModal({ session, setSession, onClose, services, setServices, barbe
 
   useEffect(()=>{ if(session) loadBookings(); },[session]);
   async function login(e) { e.preventDefault(); setBusy(true); setError(""); const {data,error:err}=await supabase.auth.signInWithPassword({email,password}); if(err)setError(err.message); else setSession(data.session); setBusy(false); }
-  async function loadBookings() { if(!supabase)return; const {data,error:err}=await supabase.from("bookings").select("*").order("created_at",{ascending:false}).limit(150); if(err)setError(err.message); else setBookings(data||[]); }
-  async function updateBooking(id, patch) { const {error:err}=await supabase.from("bookings").update(patch).eq("id",id); if(err)setError(err.message); else loadBookings(); }
+  async function loadBookings() {
+    if(!supabase)return;
+    const {data,error:err}=await supabase.from("bookings").select("*").order("created_at",{ascending:false}).limit(150);
+    if(err){setError(err.message);return;}
+    setBookings(data||[]);
+    setReceivedInputs(Object.fromEntries((data||[]).map(b=>[b.id,String(b.amount_received||0)])));
+    const {data:proofRows,error:proofErr}=await supabase.from("payment_proofs").select("*").order("created_at",{ascending:false});
+    if(proofErr){setError(proofErr.message);return;}
+    const withUrls=await Promise.all((proofRows||[]).map(async proof=>{
+      const {data:urlData}=await supabase.storage.from("payment-proofs").createSignedUrl(proof.storage_path,3600);
+      return {...proof,signed_url:urlData?.signedUrl||""};
+    }));
+    setProofs(withUrls);
+  }
+  async function updateBooking(id, patch) {
+    const booking=bookings.find(b=>b.id===id);
+    if(patch.status==="confirmed" && booking?.payment_status!=="paid"){setError("Booking hanya bisa di-ACC setelah pembayaran tercatat lunas.");return;}
+    const {error:err}=await supabase.from("bookings").update(patch).eq("id",id);
+    if(err)setError(err.message); else loadBookings();
+  }
+  async function recordPayment(booking) {
+    const received=Math.max(0,Math.floor(Number(receivedInputs[booking.id]||0)));
+    const payment_status=received>=Number(booking.amount)?"paid":received>0?"partial":"unpaid";
+    const {error:err}=await supabase.from("bookings").update({amount_received:received,payment_status}).eq("id",booking.id);
+    if(err)setError(err.message); else {setError("");loadBookings();}
+  }
   async function saveService(item) { const payload={name:item.name,description:item.description,price:Number(item.price),duration_minutes:Number(item.duration_minutes),image_url:item.image_url,is_active:item.is_active!==false,sort_order:Number(item.sort_order||0)}; const q=item.id && !String(item.id).startsWith("s") ? supabase.from("services").update(payload).eq("id",item.id) : supabase.from("services").insert(payload); const {error:err}=await q; if(err)setError(err.message); else {setEditing(null); const {data}=await supabase.from("services").select("*").order("sort_order");setServices(data||[]);} }
   async function deleteService(id) { if(!confirm("Hapus layanan ini?"))return; const {error:err}=await supabase.from("services").delete().eq("id",id); if(err)setError(err.message); else setServices(old=>old.filter(x=>x.id!==id)); }
   async function saveBarber(item) { const payload={name:item.name,specialty:item.specialty,image_url:item.image_url,is_active:item.is_active!==false}; const q=item.id && !String(item.id).startsWith("b") ? supabase.from("barbers").update(payload).eq("id",item.id) : supabase.from("barbers").insert(payload); const {error:err}=await q; if(err)setError(err.message); else {setEditing(null); const {data}=await supabase.from("barbers").select("*");setBarbers(data||[]);} }
@@ -246,7 +293,7 @@ function AdminModal({ session, setSession, onClose, services, setServices, barbe
     <aside className="admin-sidebar"><div className="admin-brand"><Scissors size={18}/> BARBERLY<span>.</span></div><small>MANAGEMENT</small>{[{id:"bookings",label:"Bookings",icon:CalendarCheck},{id:"services",label:"Layanan",icon:Scissors},{id:"barbers",label:"Barber",icon:UserRound},{id:"slots",label:"Jam tersedia",icon:Clock3},{id:"settings",label:"Pengaturan",icon:Settings}].map(t=><button className={tab===t.id?"active":""} key={t.id} onClick={()=>{setTab(t.id);setEditing(null);}}><t.icon size={17}/>{t.label}</button>)}<div className="admin-side-bottom"><button onClick={()=>supabase.auth.signOut()}><LogOut size={17}/> Keluar</button></div></aside>
     <div className="admin-content"><div className="admin-top"><div><div className="eyebrow">OVERVIEW / MANAGEMENT</div><h2>{({bookings:"Booking",services:"Layanan",barbers:"Barber",slots:"Jam tersedia",settings:"Pengaturan website"})[tab]}</h2></div><button className="icon-button" onClick={onClose}><X/></button></div>
       {error&&<div className="error-text">{error}</div>}
-      {tab==="bookings"&&<><div className="admin-stats"><div><small>Total booking</small><strong>{bookings.length}</strong></div><div><small>Menunggu pembayaran</small><strong>{bookings.filter(x=>x.payment_status!=="paid").length}</strong></div><div><small>Terkonfirmasi</small><strong>{bookings.filter(x=>x.status==="confirmed").length}</strong></div></div><div className="table-wrap"><table><thead><tr><th>Customer</th><th>Jadwal</th><th>Layanan</th><th>Total</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{bookings.map(b=><tr key={b.id}><td><strong>{b.customer_name}</strong><small>{b.customer_phone}<br/>{b.booking_code}</small></td><td>{b.booking_date}<small>{String(b.start_time).slice(0,5)}</small></td><td>{b.service_name}</td><td>{money(b.amount)}<small>{b.payment_status}</small></td><td><span className={`status ${b.status}`}>{b.status}</span></td><td><select value={b.status} onChange={e=>updateBooking(b.id,{status:e.target.value})}><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></td></tr>)}</tbody></table></div><button className="button button-outline" onClick={loadBookings}><RefreshCw size={15}/> Refresh data</button></>}
+      {tab==="bookings"&&<><div className="admin-stats"><div><small>Total booking</small><strong>{bookings.length}</strong></div><div><small>Menunggu verifikasi</small><strong>{bookings.filter(x=>x.payment_status!=="paid").length}</strong></div><div><small>Terkonfirmasi</small><strong>{bookings.filter(x=>x.status==="confirmed").length}</strong></div></div><div className="payment-booking-list">{bookings.map(b=><article className="payment-booking" key={b.id}><div className="payment-booking-head"><div><strong>{b.customer_name}</strong><small>{b.customer_phone} · {b.booking_code}</small></div><span className={`status ${b.status}`}>{b.status}</span></div><div className="payment-booking-grid"><span>Jadwal<strong>{b.booking_date} · {String(b.start_time).slice(0,5)}</strong></span><span>Layanan<strong>{b.service_name}</strong></span><span>Total tagihan<strong>{money(b.amount)}</strong></span><span>Sudah diterima<strong>{money(b.amount_received||0)}</strong></span><span>Kekurangan<strong className={(b.amount-(b.amount_received||0))>0?"amount-due":""}>{money(Math.max(0,b.amount-(b.amount_received||0)))}</strong></span><span>Pembayaran<strong>{b.payment_status}</strong></span></div><div className="proof-admin"><b>Bukti pembayaran</b>{proofs.filter(p=>p.booking_id===b.id).length? <div className="proof-admin-list">{proofs.filter(p=>p.booking_id===b.id).map(p=><a key={p.id} href={p.signed_url} target="_blank" rel="noreferrer"><img src={p.signed_url} alt={p.original_name}/><span>{p.original_name}</span></a>)}</div>:<small>Belum ada bukti yang diunggah.</small>}</div><div className="payment-admin-actions"><label>Nominal yang benar-benar diterima (Rp)<input type="number" min="0" value={receivedInputs[b.id]??String(b.amount_received||0)} onChange={e=>setReceivedInputs(old=>({...old,[b.id]:e.target.value}))}/></label><button className="button button-outline" onClick={()=>recordPayment(b)}>Simpan pembayaran</button><a className="button button-outline" href={waLink(b.customer_phone,`Halo ${b.customer_name}, pembayaran booking ${b.booking_code} baru tercatat ${money(b.amount_received||0)} dari total ${money(b.amount)}. Mohon lunasi kekurangan ${money(Math.max(0,b.amount-(b.amount_received||0)))}. Terima kasih.`)} target="_blank" rel="noreferrer"><MessageCircle size={15}/> Tagih via WhatsApp</a><button className="button button-dark" disabled={b.payment_status!=="paid"||b.status==="confirmed"} onClick={()=>updateBooking(b.id,{status:"confirmed"})}>{b.status==="confirmed"?"Sudah di-ACC":"ACC booking"} <Check size={15}/></button><button className="button button-outline" onClick={()=>updateBooking(b.id,{status:"cancelled"})}>Tolak booking</button></div></article>)}</div><button className="button button-outline" onClick={loadBookings}><RefreshCw size={15}/> Refresh data</button></>}
       {tab==="services"&&<><button className="button button-dark admin-add" onClick={()=>setEditing({name:"",description:"",price:45000,duration_minutes:30,image_url:"",is_active:true})}><Plus size={16}/> Tambah layanan</button><div className="admin-item-list">{services.map(s=><div className="admin-item" key={s.id}><img src={s.image_url} alt=""/><div><strong>{s.name}</strong><small>{money(s.price)} · {s.duration_minutes} menit</small></div><button className="icon-button" onClick={()=>setEditing(s)}><Pencil size={16}/></button><button className="icon-button danger" onClick={()=>deleteService(s.id)}><Trash2 size={16}/></button></div>)}</div>{editing&&<Editor title="Edit layanan" item={editing} fields={["name","description","price","duration_minutes","image_url"]} onCancel={()=>setEditing(null)} onSave={saveService}/>}</>}
       {tab==="barbers"&&<><button className="button button-dark admin-add" onClick={()=>setEditing({name:"",specialty:"",image_url:"",is_active:true})}><Plus size={16}/> Tambah barber</button><div className="admin-item-list">{barbers.map(b=><div className="admin-item" key={b.id}><img src={b.image_url} alt=""/><div><strong>{b.name}</strong><small>{b.specialty}</small></div><button className="icon-button" onClick={()=>setEditing(b)}><Pencil size={16}/></button></div>)}</div>{editing&&<Editor title="Edit barber" item={editing} fields={["name","specialty","image_url"]} onCancel={()=>setEditing(null)} onSave={saveBarber}/>}</>}
       {tab==="slots"&&<><form className="slot-form" onSubmit={addSlot}><label>Barber<select value={slotForm.barber_id} onChange={e=>setSlotForm({...slotForm,barber_id:e.target.value})}><option value="">Semua barber</option>{barbers.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>Tanggal<input type="date" required value={slotForm.slot_date} onChange={e=>setSlotForm({...slotForm,slot_date:e.target.value})}/></label><label>Mulai<input type="time" value={slotForm.start_time} onChange={e=>setSlotForm({...slotForm,start_time:e.target.value})}/></label><label>Selesai<input type="time" value={slotForm.end_time} onChange={e=>setSlotForm({...slotForm,end_time:e.target.value})}/></label><button className="button button-dark">Tambah slot</button></form><div className="table-wrap"><table><thead><tr><th>Tanggal</th><th>Jam</th><th>Barber</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{slots.map(s=><tr key={s.id}><td>{s.slot_date}</td><td>{String(s.start_time).slice(0,5)}–{String(s.end_time).slice(0,5)}</td><td>{barbers.find(b=>b.id===s.barber_id)?.name||"Semua"}</td><td>{s.is_available?"Tersedia":"Terisi"}</td><td><button className="icon-button danger" onClick={async()=>{await supabase.from("availability_slots").delete().eq("id",s.id);setSlots(old=>old.filter(x=>x.id!==s.id));}}><Trash2 size={16}/></button></td></tr>)}</tbody></table></div></>}
