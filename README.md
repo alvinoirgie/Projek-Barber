@@ -1,23 +1,12 @@
-# BARBERLY v2
+# BARBERLY V2
 
-React + Vite barber booking frontend.
+## Environment
+Buat `.env` berdasarkan `.env.example`: `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY`.
 
-## Run locally
+## Admin setup
+1. Di Supabase, buka Authentication > Users lalu buat akun admin (email + password).
+2. Jalankan isi `supabase/v2-patch.sql` di SQL Editor.
+3. Jalankan query berikut dengan mengganti email admin: `insert into public.admin_users (user_id) select id from auth.users where email = 'EMAIL_ADMIN_KAMU' on conflict do nothing;`
+4. Login lewat tombol Admin login di footer website.
 
-```bash
-npm install
-npm run dev
-```
-
-## Supabase
-
-1. Copy `.env.example` to `.env.local`.
-2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
-3. Run `supabase/schema.sql` in Supabase SQL Editor.
-4. Redeploy on Vercel after adding the same environment variables in Project Settings → Environment Variables.
-
-Without Supabase the app runs in preview mode and stores bookings only in the current browser. Cross-device booking lookup and shared slot closures require Supabase.
-
-## Important security note
-
-The included SQL is a starter schema, not a production-ready security setup. It intentionally does not allow public booking reads: searching by phone number alone would expose customer booking data. For cross-device lookup, add OTP/customer verification (for example via Supabase Auth or a server-side Edge Function). Admin slot write policies and admin authentication must also be configured before public launch. Never put a Supabase secret/service-role key in Vite frontend variables.
+Patch SQL bersifat additive dan tidak menghapus tabel booking. Booking lintas perangkat masih membutuhkan verifikasi OTP WhatsApp. Pembayaran menggunakan QRIS manual dan bukti pembayaran disimpan pada bucket privat Supabase. Jalankan hanya file supabase/manual-qris-migration.sql untuk menambahkan tabel dan policy pembayaran pada database yang sudah ada.
