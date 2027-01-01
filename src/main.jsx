@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronDown, Clock3, Menu, Scissors, Search, X } from 'lucide-react';
 import { supabase } from './supabase';
@@ -9,12 +9,12 @@ const SERVICES = [
   { id:'761e4fcf-4e48-461a-ad0e-8c4ed5d3f6b4', name:'Fade Cut', desc:'Gradasi halus dengan detail yang presisi.', price:55000, duration:45, image:'https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=900&q=85' },
   { id:'0f278802-ebf6-40a3-b733-d9d14bb1af2e', name:'Hair & Beard', desc:'Paket haircut dan perapian beard.', price:70000, duration:50, image:'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=900&q=85' }
 ];
-const BARBERS = ['Raka','Dimas'];
+const BARBERS = ['Dimas'];
 const DEFAULT_HOMEPAGE = {
   hero: {
-    eyebrow: 'A BETTER CUT. A BETTER DAY.',
-    title: 'Good hair days start here.',
-    description: 'Potongan rapi, suasana nyaman, dan waktu booking yang bisa kamu atur sendiri.',
+    eyebrow: 'GRAND MACHO BARBERSHOP · WONOSARI',
+    title: 'Tampil rapi.\nLebih percaya diri.',
+    description: 'Temukan gaya rambut yang cocok dengan karaktermu. Pilih layanan dan jadwalkan kunjunganmu dengan mudah.',
     image: 'https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=1800&q=90'
   },
   services: SERVICES.map(s => ({
@@ -25,26 +25,21 @@ const DEFAULT_HOMEPAGE = {
   })),
   barbers: [
     {
-      name: 'Raka',
-      specialty: 'Classic · Taper',
-      image: 'https://images.unsplash.com/photo-1582893561942-d61adcb2e534?auto=format&fit=crop&w=600&q=85'
-    },
-    {
       name: 'Dimas',
-      specialty: 'Fade · Textured',
-      image: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=600&q=85'
+      specialty: 'Hair Styling',
+      image: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=600&q=85'
     }
   ],
   about: {
-    title: 'More than a haircut. It’s your time.',
-    description: 'Kami percaya potongan yang baik dimulai dari obrolan yang baik. Datang dengan referensi atau ide sendiri — barber kami siap membantu.',
+    title: 'Lebih dari sekadar potong rambut.',
+    description: 'Grand Macho Barbershop Wonosari hadir untuk membantu kamu mendapatkan potongan rambut yang rapi dan sesuai gaya.',
     image: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=1200&q=85'
   },
   contact: {
-    title: 'Your chair is waiting.',
-    address: 'Alamat barber shop kamu',
-    hours: 'Setiap hari · 15.00–22.00',
-    whatsapp: '6281234567890'
+    title: 'Saatnya tampil lebih rapi.',
+    address: 'Jl. Wonosari No. 2, Pokoh I, Pandanan, Wonosari, Klaten, Jawa Tengah 57473',
+    hours: 'Jam operasional dapat dikonfirmasi melalui WhatsApp.',
+    whatsapp: '6285725000097'
   },
   operatingHours: { open: '15:00', close: '22:00' },
   extraSections: []
@@ -78,7 +73,12 @@ function buildOperatingSlots(hours = {}) {
 
   return slots;
 }
-const money = n => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
+const money = n =>
+  new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0
+  }).format(n);
 const cleanPhone = value => {
   let digits = String(value || '').replace(/\D/g,'');
   if (digits.startsWith('0062')) digits = digits.slice(2);
@@ -89,15 +89,26 @@ const cleanPhone = value => {
 const validPhone = value => /^08\d{8,12}$/.test(value);
 const localKey = 'barberly_bookings_v2';
 const activePhoneKey = 'barberly_active_customer_phone_v2';
-const readLocal = () => { try { return JSON.parse(localStorage.getItem(localKey) || '[]'); } catch { return []; } };
+const readLocal = () => {
+  try {
+    return JSON.parse(localStorage.getItem(localKey) || '[]');
+  } catch {
+    return [];
+  }
+};
 const writeLocal = rows => localStorage.setItem(localKey,JSON.stringify(rows));
-const today = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const today = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
 
 function App(){
  const [homepageContent,setHomepageContent]=useState(DEFAULT_HOMEPAGE);
  const [editorDraft,setEditorDraft]=useState(DEFAULT_HOMEPAGE);
  const [editorBusy,setEditorBusy]=useState(false);
  const [homepageLoaded,setHomepageLoaded]=useState(false);
+ const [services,setServices]=useState([]);
+ const [servicesLoaded,setServicesLoaded]=useState(false);
  const [view,setView]=useState('home'); const [mobile,setMobile]=useState(false);
  const [service,setService]=useState(SERVICES[0]); const [barber,setBarber]=useState(''); const [date,setDate]=useState(today()); const [time,setTime]=useState('');
  const [name,setName]=useState(''); const [phone,setPhone]=useState(''); const [note,setNote]=useState(''); const [myBookings,setMyBookings]=useState(readLocal());
@@ -109,6 +120,46 @@ function App(){
  const HOURS = buildOperatingSlots(homepageContent.operatingHours);
  const available = HOURS.filter(h=>!closedSlots.includes(`${date}|${h}`));
  const scrollTo = id => {setView('home');setMobile(false);setTimeout(()=>document.getElementById(id)?.scrollIntoView({behavior:'smooth'}),50);};
+ async function loadServices(){
+  if(!supabase){
+   setServicesLoaded(true);
+   return;
+  }
+
+  const {data,error}=await supabase
+   .from('services')
+   .select('*')
+   .order('sort_order',{ascending:true});
+
+  if(error){
+   console.error('Gagal memuat layanan:',error);
+   setNotice('Gagal memuat layanan: '+error.message);
+   setServicesLoaded(true);
+   return;
+  }
+
+  const rows=(data||[]).map((item,index)=>({
+   id:item.id,
+   name:item.name,
+   desc:item.description||'',
+   price:Number(item.price),
+   duration:Number(item.duration_minutes),
+   image:item.image_url||SERVICES[index%SERVICES.length].image
+  }));
+
+  setServices(rows);
+  setServicesLoaded(true);
+
+  if(rows.length){
+   setService(current=>
+    rows.find(item=>item.id===current?.id)||rows[0]
+   );
+  }
+ }
+
+ useEffect(()=>{
+  loadServices();
+ },[adminSession]);
  useEffect(()=>{
   if(!supabase){setHomepageLoaded(true);return;}
   let alive=true;
@@ -137,9 +188,13 @@ function App(){
         contact:{...DEFAULT_HOMEPAGE.contact,...data.content.contact},
         operatingHours:{...DEFAULT_HOMEPAGE.operatingHours,...data.content.operatingHours},
         services:Array.isArray(data.content.services)?data.content.services:DEFAULT_HOMEPAGE.services,
-        barbers:Array.isArray(data.content.barbers)?data.content.barbers:DEFAULT_HOMEPAGE.barbers,
+        barbers:DEFAULT_HOMEPAGE.barbers,
         extraSections:Array.isArray(data.content.extraSections)?data.content.extraSections:[]
       };
+      if(/^Good hair days/i.test(String(merged.hero.title||''))) merged.hero.title=DEFAULT_HOMEPAGE.hero.title;
+      if(/A BETTER CUT/i.test(String(merged.hero.eyebrow||''))) merged.hero.eyebrow=DEFAULT_HOMEPAGE.hero.eyebrow;
+      if(/alamat barber shop kamu/i.test(String(merged.contact.address||''))) merged.contact.address=DEFAULT_HOMEPAGE.contact.address;
+      if(!merged.contact.whatsapp || merged.contact.whatsapp==='6281234567890') merged.contact.whatsapp=DEFAULT_HOMEPAGE.contact.whatsapp;
       setHomepageContent(merged);
       setEditorDraft(merged);
     }
@@ -257,7 +312,7 @@ useEffect(()=>{
   if(!HOURS.includes(time)){setNotice('Jam booking berada di luar jam operasional. Silakan pilih jam yang tersedia.');return;}
    if(!supabase){setNotice('Supabase belum dikonfigurasi.');return;}
    setBusy(true);const code='BRB-'+Math.random().toString(36).slice(2,8).toUpperCase();
-   const row={booking_code:code,customer_name:name.trim(),customer_phone:phoneNormalized,service_id:service.id,barber_id:null,slot_id:null,booking_date:date,start_time:time,service_name:homepageContent.services.find(item=>item.id===service.id)?.name||service.name,amount:service.price,amount_received:0,status:'pending',payment_status:'unpaid',customer_note:note.trim(),barber:barber||'Barber tersedia siapa saja'};
+   const row={booking_code:code,customer_name:name.trim(),customer_phone:phoneNormalized,service_id:service.id,barber_id:null,slot_id:null,booking_date:date,start_time:time,service_name:service.name,amount:service.price,amount_received:0,status:'pending',payment_status:'unpaid',customer_note:note.trim(),barber:barber||'Barber tersedia siapa saja'};
    const {data,error}=await supabase.from('bookings').insert(row).select().single();
    if(error){setNotice('Booking gagal disimpan: '+error.message);setBusy(false);return;}
    const saved={...data,barber:row.barber};setCreatedBooking(saved);setProofFiles([]);setProofMessage('');
@@ -446,7 +501,7 @@ async function loadAdminPayments(sessionOverride=adminSession){
      <span>{b.booking_date} Â· {String(b.start_time || '').slice(0,5)}</span>
      <span className={`status status-${b.status || 'pending'}`}>{b.status}</span>
     </div>
-    <span className="admin-chevron">âŒ„</span>
+    <span className="admin-chevron"><ChevronDown size={17}/></span>
    </summary>
 
    <div className="admin-booking-expanded">
@@ -609,21 +664,18 @@ async function loadAdminPayments(sessionOverride=adminSession){
    }
  }
  const bookings = remoteBookings;
- const displayServices=SERVICES.map(s=>{
-  const custom=homepageContent.services?.find(item=>item.id===s.id)||{};
-  return {...s,name:custom.name||s.name,desc:custom.description||s.desc,image:custom.image||s.image};
- });
- const displayBarbers=homepageContent.barbers?.length?homepageContent.barbers:DEFAULT_HOMEPAGE.barbers;
+ const displayServices = services.length ? services : SERVICES;
+ const displayBarbers=(homepageContent.barbers?.length?homepageContent.barbers:DEFAULT_HOMEPAGE.barbers).slice(0,1);
  const contactWhatsApp=String(homepageContent.contact.whatsapp||'').replace(/\D/g,'').replace(/^0/,'62');
  const nav=<><button onClick={()=>scrollTo('services')}>Layanan</button><button onClick={()=>scrollTo('barbers')}>Barber</button><button onClick={()=>scrollTo('about')}>Tentang</button><button onClick={()=>setView('mine')}>Cek booking</button></>;
- return <><header className="top"><a className="brand" onClick={()=>setView('home')}>BARBERLY<span>.</span></a><nav>{nav}</nav><button className="dark small" onClick={()=>{setView('book');setTime('');}}>Booking sekarang <ArrowUpRight size={14}/></button><button className="hamb" onClick={()=>setMobile(!mobile)}><Menu/></button></header>
+ return <><header className="top"><a className="brand" onClick={()=>setView('home')}>GRAND MACHO<span>.</span></a><nav>{nav}</nav><button className="dark small" onClick={()=>{setView('book');setTime('');}}>Booking sekarang <ArrowUpRight size={14}/></button><button className="hamb" onClick={()=>setMobile(!mobile)}><Menu/></button></header>
  {mobile&&<div className="mobile-nav">{nav}</div>}
  {view==='home'&&<><main className="editorial-home">
 
 <section className="editorial-hero" id="home">
   <div className="editorial-hero-top">
-    <span>INDEPENDENT GROOMING STUDIO</span>
-    <span>EST. 2026 — YOUR CITY</span>
+    <span>GRAND MACHO BARBERSHOP</span>
+    <span>WONOSARI · KLATEN</span>
   </div>
 
   <div className="editorial-hero-content">
@@ -647,16 +699,16 @@ async function loadAdminPayments(sessionOverride=adminSession){
       </div>
 
       <div className="editorial-hero-foot">
-        <span>01 / PERSONAL GROOMING</span>
-        <span>GOOD CUTS. GOOD FEELING.</span>
+        <span>01 / GRAND MACHO EXPERIENCE</span>
+        <span>RAPI. TEGAS. BERKARAKTER.</span>
       </div>
     </div>
 
     <div className="editorial-hero-visual">
-      <img src={homepageContent.hero.image} alt="BARBERLY grooming studio"/>
+      <img src={homepageContent.hero.image || SERVICES[0].image} onError={e=>{e.currentTarget.onerror=null;e.currentTarget.src=SERVICES[0].image;}} alt="Grand Macho Barbershop Wonosari"/>
       <div className="editorial-image-index">B / 01</div>
       <div className="editorial-image-caption">
-        <span>THE BARBERLY EXPERIENCE</span>
+        <span>THE GRAND MACHO EXPERIENCE</span>
         <span>MADE FOR YOUR STYLE</span>
       </div>
     </div>
@@ -682,7 +734,7 @@ async function loadAdminPayments(sessionOverride=adminSession){
     {displayServices.map((s,i)=><article className="editorial-service-row" key={s.id}>
       <span className="editorial-service-number">0{i+1}</span>
       <div className="editorial-service-photo">
-        <img src={s.image} alt={s.name}/>
+        <img src={s.image || SERVICES[i%SERVICES.length].image} onError={e=>{e.currentTarget.onerror=null;e.currentTarget.src=SERVICES[i%SERVICES.length].image;}} alt={s.name}/>
       </div>
       <div className="editorial-service-description">
         <h3>{s.name}</h3>
@@ -691,7 +743,7 @@ async function loadAdminPayments(sessionOverride=adminSession){
       </div>
       <div className="editorial-service-action">
         <strong>{money(s.price)}</strong>
-        <button onClick={()=>{setService(SERVICES.find(base=>base.id===s.id)||s);setView('book');}}>
+        <button onClick={()=>{setService(s);setView('book');}}>
           BOOK THIS SERVICE <ArrowUpRight size={16}/>
         </button>
       </div>
@@ -709,8 +761,8 @@ async function loadAdminPayments(sessionOverride=adminSession){
   <div className="editorial-barber-list">
     {displayBarbers.map((b,i)=><article className={`editorial-barber editorial-barber-${i%2}`} key={i}>
       <div className="editorial-barber-photo">
-        <img src={b.image} alt={b.name}/>
-        <span>BARBERLY / 0{i+1}</span>
+        <img src={b.image || SERVICES[0].image} onError={e=>{e.currentTarget.onerror=null;e.currentTarget.src=SERVICES[0].image;}} alt={b.name}/>
+        <span>GRAND MACHO / 0{i+1}</span>
       </div>
       <div className="editorial-barber-info">
         <span>YOUR BARBER</span>
@@ -723,7 +775,7 @@ async function loadAdminPayments(sessionOverride=adminSession){
 
 <section className="editorial-about" id="about">
   <div className="editorial-about-image">
-    <img src={homepageContent.about.image} alt="Tentang BARBERLY"/>
+    <img src={homepageContent.about.image || SERVICES[2].image} onError={e=>{e.currentTarget.onerror=null;e.currentTarget.src=SERVICES[2].image;}} alt="Tentang Grand Macho Barbershop"/>
     <span>04 — OUR APPROACH</span>
   </div>
   <div className="editorial-about-copy">
@@ -733,7 +785,7 @@ async function loadAdminPayments(sessionOverride=adminSession){
     <button className="editorial-primary" onClick={()=>setView('book')}>
       FIND YOUR TIME <ArrowUpRight size={17}/>
     </button>
-    <span className="editorial-about-note">GOOD PEOPLE. GOOD CUTS. ALWAYS.</span>
+    <span className="editorial-about-note">GRAND MACHO BARBERSHOP · WONOSARI</span>
   </div>
 </section>
 
@@ -751,7 +803,7 @@ async function loadAdminPayments(sessionOverride=adminSession){
       <p>{homepageContent.contact.address}</p>
       <small>SETIAP HARI · {homepageContent.operatingHours.open.replace(':','.')}–{homepageContent.operatingHours.close.replace(':','.')}</small>
     </div>
-    <a href={`https://wa.me/${contactWhatsApp}?text=Halo%20BARBERLY%2C%20saya%20ingin%20bertanya%20tentang%20booking.`} target="_blank" rel="noreferrer">
+    <a href={`https://wa.me/${contactWhatsApp}?text=Halo%20Grand%20Macho%20Barbershop%2C%20saya%20ingin%20bertanya%20tentang%20booking.`} target="_blank" rel="noreferrer">
       TALK TO US <ArrowUpRight size={19}/>
     </a>
   </div>
@@ -761,101 +813,79 @@ async function loadAdminPayments(sessionOverride=adminSession){
 
 <footer className="editorial-footer">
   <div className="editorial-footer-brand">
-    <a className="brand">BARBERLY<span>.</span></a>
+    <a className="brand">GRAND MACHO<span>.</span></a>
     <p>Good hair days start here.</p>
   </div>
   <div className="editorial-footer-links">
     <button onClick={()=>setView('mine')}>CEK BOOKING</button>
     <button onClick={()=>{setView("admin");setNotice("");}}>ADMIN LOGIN</button>
   </div>
-  <small>© 2026 BARBERLY. MADE WITH CARE.</small>
+  <small>© 2027 GRAND MACHO BARBERSHOP WONOSARI.</small>
 </footer></>}
- {view==='book'&&<main className="flow-page"><button className="back" onClick={()=>setView('home')}>Ã¢â€ Â Kembali</button><div className="flow-title"><div className="section-kicker">MAKE AN APPOINTMENT</div><h1>Book your visit.</h1><p>Pilih layanan, barber, tanggal, dan jam yang tersedia.</p></div><form className="booking-layout" onSubmit={submitBooking}><div className="panel"><label>Layanan</label><div className="choice-list">{SERVICES.map(s=><button type="button" className={`choice ${service.id===s.id?'selected':''}`} onClick={()=>setService(s)} key={s.id}><span><b>{homepageContent.services.find(item=>item.id===s.id)?.name||s.name}</b><small>{s.duration} menit</small></span><strong>{money(s.price)}</strong></button>)}</div><label>Nama customer</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="Nama lengkap" required/><label>Nomor WhatsApp</label><input inputMode="tel" value={phone} onChange={e=>setPhone(e.target.value)} onBlur={()=>setPhone(phoneNormalized)} placeholder="081234567890" required/><small className="hint">Nomor otomatis dirapikan menjadi format 08xxxxxxxxxx.</small><label>Pilih barber (opsional)</label><select value={barber} onChange={e=>setBarber(e.target.value)}><option value="">Barber tersedia siapa saja</option>{displayBarbers.map(b=><option key={b.name}>{b.name}</option>)}</select><label>Catatan (opsional)</label><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Contoh: ingin low taper"/></div><div className="panel"><label>Tanggal</label><input type="date" min={today()} value={date} onChange={e=>setDate(e.target.value)} required/><label>Jam tersedia <span className="muted">({homepageContent.operatingHours.open.replace(':','.')}–{homepageContent.operatingHours.close.replace(':','.')})</span></label><div className="slots">{HOURS.map(h=>{
+ {view==='book'&&<main className="flow-page"><button className="back" onClick={()=>setView('home')}>← Kembali</button><div className="flow-title"><div className="section-kicker">MAKE AN APPOINTMENT</div><h1>Book your visit.</h1><p>Pilih layanan, barber, tanggal, dan jam yang tersedia.</p></div><form className="booking-layout" onSubmit={submitBooking}><div className="panel"><label>Layanan</label><div className="choice-list">{displayServices.map(s=><button type="button" className={`choice ${service.id===s.id?'selected':''}`} onClick={()=>setService(s)} key={s.id}><span><b>{s.name}</b><small>{s.duration} menit</small></span><strong>{money(s.price)}</strong></button>)}</div><label>Nama customer</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="Nama lengkap" required/><label>Nomor WhatsApp</label><input inputMode="tel" value={phone} onChange={e=>setPhone(e.target.value)} onBlur={()=>setPhone(phoneNormalized)} placeholder="081234567890" required/><small className="hint">Nomor otomatis dirapikan menjadi format 08xxxxxxxxxx.</small><label>Pilih barber (opsional)</label><select value={barber} onChange={e=>setBarber(e.target.value)}><option value="">Barber tersedia siapa saja</option>{displayBarbers.map(b=><option key={b.name}>{b.name}</option>)}</select><label>Catatan (opsional)</label><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Contoh: ingin low taper"/></div><div className="panel"><label>Tanggal</label><input type="date" min={today()} value={date} onChange={e=>setDate(e.target.value)} required/><label>Jam tersedia <span className="muted">({homepageContent.operatingHours.open.replace(':','.')}–{homepageContent.operatingHours.close.replace(':','.')})</span></label><div className="slots">{HOURS.map(h=>{
   const manuallyClosed=closedSlots.includes(`${date}|${h}`);
   const booked=bookedSlots.includes(h);
   const closed=manuallyClosed||booked;
   return <button type="button" key={h} disabled={closed} className={`slot ${time===h?'active':''}`} onClick={()=>setTime(h)}>
     {h}{closed&&<small>{booked?'Terisi':'Tutup'}</small>}
   </button>;
-})}</div><div className="slot-info"><span className="green-dot"/> Jam tersedia otomatis setiap hari. Slot yang ditutup admin tidak bisa dipilih.</div><div className="total"><span>Total</span><b>{money(service.price)}</b></div><button className="dark submit" disabled={busy}>{busy?'MemprosesÃ¢â‚¬Â¦':'Konfirmasi booking'} <ArrowRight size={16}/></button>{notice&&<p className="notice">{notice}</p>}</div></form></main>}
- {view==='payment'&&createdBooking&&<main className="flow-page"><button className="back" onClick={()=>setView('mine')}>Ã¢â€ Â Booking saya</button><div className="flow-title"><div className="section-kicker">PAYMENT</div><h1>Selesaikan <i>pembayaran.</i></h1><p>Bayar melalui QRIS, lalu kirim bukti pembayaran untuk diperiksa admin.</p></div><div className="panel payment-panel"><div className="booking-code"><small>KODE BOOKING</small><strong>{createdBooking.booking_code}</strong></div><div className="total"><span>Total pembayaran</span><b>{money(createdBooking.amount)}</b></div><div className="qris-payment"><h3>Scan QRIS BARBERLY</h3><img src="/qris-barberly.jpg" alt="QRIS BARBERLY"/><p>Bayar tepat sebesar <b>{money(createdBooking.amount)}</b>. Pastikan nama merchant sesuai.</p></div><label>Upload bukti pembayaran (bisa lebih dari satu foto)</label><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setProofFiles(Array.from(e.target.files||[]))}/>{proofFiles.length>0&&<p className="hint">{proofFiles.length} foto dipilih.</p>}<button className="dark submit" disabled={busy||!proofFiles.length} onClick={uploadProofs}>{busy?'MengunggahÃ¢â‚¬Â¦':'Kirim bukti pembayaran'} <ArrowRight size={16}/></button>{proofMessage&&<p className="notice">{proofMessage}</p>}<p className="hint">Booking belum dikonfirmasi sampai admin memeriksa pembayaran dan menekan ACC.</p></div></main>}
- {view==='mine'&&<main className="flow-page"><button className="back" onClick={()=>setView('home')}>Ã¢â€ Â Kembali</button><div className="flow-title"><div className="section-kicker">YOUR APPOINTMENTS</div><h1>Booking <i>kamu.</i></h1><p>Booking di browser ini tampil otomatis. Kamu bisa memfilter booking berdasarkan nomor WhatsApp di browser ini.</p></div><div className="lookup"><div><label>Filter booking di browser ini berdasarkan nomor WhatsApp</label><div className="search-row"><input inputMode="tel" value={searchPhone} onChange={e=>setSearchPhone(e.target.value)} onBlur={()=>setSearchPhone(searchNormalized)} placeholder="081234567890"/><button className="dark" onClick={()=>loadMyBookings(searchNormalized)} disabled={busy}><Search size={16}/> Cari</button></div></div><p className="hint">Hanya booking yang tersimpan di browser ini yang akan ditampilkan.</p></div>{notice&&<p className="notice">{notice}</p>}<div className="booking-list">{bookings.length===0?<div className="empty"><CalendarDays size={28}/><h3>Belum ada booking</h3><p>Booking yang kamu buat akan muncul di sini.</p><button className="dark" onClick={()=>setView('book')}>Buat booking <ArrowRight size={15}/></button></div>:bookings.map((b,i)=><article className="booking-card" key={b.id||i}><div className="booking-icon"><Scissors/></div><div className="booking-detail"><div className="booking-top"><b>{b.service_name}</b><span className={`status status-${b.status||'pending'}`}>{b.status||'Menunggu konfirmasi'}</span></div><p>{b.customer_name} Ã‚Â· {b.customer_phone}</p><div className="booking-facts"><span><CalendarDays size={14}/>{b.booking_date}</span><span><Clock3 size={14}/>{String(b.start_time||b.slot_time||'').slice(0,5)}</span><span>{b.barber||'Barber sesuai pilihan'}</span></div></div><strong>{money(b.amount??b.price)}</strong>{b.status==='pending'&&<button className="cancel-booking" disabled={busy} onClick={()=>cancelBooking(b)}>Batalkan Booking</button>}</article>)}</div></main>}
- {view==='admin'&&<main className="flow-page"><button className="back" onClick={()=>setView('home')}>Ã¢â€ Â Kembali</button><div className="flow-title"><div className="section-kicker">ADMIN</div><h1>Atur <i>jam booking.</i></h1><p>Masuk menggunakan akun admin yang sudah didaftarkan di Supabase.</p></div>{!adminSession?<form className="panel admin-login" onSubmit={adminLogin}><label>Email admin</label><input type="email" autoComplete="username" value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} placeholder="admin@email.com" required/><label>Password</label><input type="password" autoComplete="current-password" value={adminPassword} onChange={e=>setAdminPassword(e.target.value)} placeholder="Password admin" required/><button className="dark submit" disabled={adminBusy}>{adminBusy?'MemeriksaÃ¢â‚¬Â¦':'Login admin'} <ArrowRight size={16}/></button>{notice&&<p className="notice">{notice}</p>}</form>:<><div className="admin-toolbar">
+})}</div><div className="slot-info"><span className="green-dot"/> Jam tersedia otomatis setiap hari. Slot yang ditutup admin tidak bisa dipilih.</div><div className="total"><span>Total</span><b>{money(service.price)}</b></div><button className="dark submit" disabled={busy}>{busy?'Memproses…':'Konfirmasi booking'} <ArrowRight size={16}/></button>{notice&&<p className="notice">{notice}</p>}</div></form></main>}
+ {view==='payment'&&createdBooking&&<main className="flow-page"><button className="back" onClick={()=>setView('mine')}>← Booking saya</button><div className="flow-title"><div className="section-kicker">PAYMENT</div><h1>Selesaikan <i>pembayaran.</i></h1><p>Bayar melalui QRIS, lalu kirim bukti pembayaran untuk diperiksa admin.</p></div><div className="panel payment-panel"><div className="booking-code"><small>KODE BOOKING</small><strong>{createdBooking.booking_code}</strong></div><div className="total"><span>Total pembayaran</span><b>{money(createdBooking.amount)}</b></div><div className="qris-payment"><h3>Scan QRIS</h3><img src="/qris-barberly.jpg" alt="QRIS"/><p>Bayar tepat sebesar <b>{money(createdBooking.amount)}</b>. Pastikan nama merchant sesuai.</p></div><label>Upload bukti pembayaran (bisa lebih dari satu foto)</label><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e=>setProofFiles(Array.from(e.target.files||[]))}/>{proofFiles.length>0&&<p className="hint">{proofFiles.length} foto dipilih.</p>}<button className="dark submit" disabled={busy||!proofFiles.length} onClick={uploadProofs}>{busy?'Mengunggah…':'Kirim bukti pembayaran'} <ArrowRight size={16}/></button>{proofMessage&&<p className="notice">{proofMessage}</p>}<p className="hint">Booking belum dikonfirmasi sampai admin memeriksa pembayaran dan menekan ACC.</p></div></main>}
+ {view==='mine'&&<main className="flow-page"><button className="back" onClick={()=>setView('home')}>← Kembali</button><div className="flow-title"><div className="section-kicker">YOUR APPOINTMENTS</div><h1>Booking <i>kamu.</i></h1><p>Booking di browser ini tampil otomatis. Kamu bisa memfilter booking berdasarkan nomor WhatsApp di browser ini.</p></div><div className="lookup"><div><label>Filter booking di browser ini berdasarkan nomor WhatsApp</label><div className="search-row"><input inputMode="tel" value={searchPhone} onChange={e=>setSearchPhone(e.target.value)} onBlur={()=>setSearchPhone(searchNormalized)} placeholder="081234567890"/><button className="dark" onClick={()=>loadMyBookings(searchNormalized)} disabled={busy}><Search size={16}/> Cari</button></div></div><p className="hint">Hanya booking yang tersimpan di browser ini yang akan ditampilkan.</p></div>{notice&&<p className="notice">{notice}</p>}<div className="booking-list">{bookings.length===0?<div className="empty"><CalendarDays size={28}/><h3>Belum ada booking</h3><p>Booking yang kamu buat akan muncul di sini.</p><button className="dark" onClick={()=>setView('book')}>Buat booking <ArrowRight size={15}/></button></div>:bookings.map((b,i)=><article className="booking-card" key={b.id||i}><div className="booking-icon"><Scissors/></div><div className="booking-detail"><div className="booking-top"><b>{b.service_name}</b><span className={`status status-${b.status||'pending'}`}>{b.status||'Menunggu konfirmasi'}</span></div><p>{b.customer_name} · {b.customer_phone}</p><div className="booking-facts"><span><CalendarDays size={14}/>{b.booking_date}</span><span><Clock3 size={14}/>{String(b.start_time||b.slot_time||'').slice(0,5)}</span><span>{b.barber||'Barber sesuai pilihan'}</span></div></div><strong>{money(b.amount??b.price)}</strong>{b.status==='pending'&&<button className="cancel-booking" disabled={busy} onClick={()=>cancelBooking(b)}>Batalkan Booking</button>}</article>)}</div></main>}
+ {view==='admin'&&<main className="flow-page"><button className="back" onClick={()=>setView('home')}>← Kembali</button><div className="flow-title"><div className="section-kicker">ADMIN</div><h1>Kelola <i>barbershop.</i></h1><p>Masuk untuk mengelola booking, pembayaran, dan jadwal Grand Macho Barbershop.</p></div>{!adminSession?<form className="panel admin-login" onSubmit={adminLogin}><label>Email admin</label><input type="email" autoComplete="username" value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} placeholder="admin@email.com" required/><label>Password</label><input type="password" autoComplete="current-password" value={adminPassword} onChange={e=>setAdminPassword(e.target.value)} placeholder="Password admin" required/><button className="dark submit" disabled={adminBusy}>{adminBusy?'Memeriksa…':'Login admin'} <ArrowRight size={16}/></button>{notice&&<p className="notice">{notice}</p>}</form>:<><div className="admin-toolbar">
  <span>Login sebagai <b>{adminSession.user.email}</b></span>
  <button className="dark" onClick={openHomepageEditor}>Edit Tampilan Utama</button>
  <button className="light" onClick={adminLogout}>Keluar</button>
 </div>
-<div className="panel admin-panel admin-today-panel">
- <div className="admin-payments-head">
-  <h2>Jadwal Hari Ini</h2>
-  <button className="light" onClick={()=>loadAdminPayments()}>Muat ulang</button>
- </div>
- <p className="hint">{todayBookings.length} booking terkonfirmasi hari ini.</p>
- {todayBookings.length === 0 ? <p className="hint">Belum ada jadwal terkonfirmasi untuk hari ini.</p> :
-  todayBookings.map(b => (
-   <div className="admin-today-row" key={b.id}>
-    <div className="admin-today-info">
-     <strong>{b.customer_name}</strong>
-     <span>{b.service_name}</span>
-     <small>WA: {b.customer_phone}</small>
-    </div>
-    <strong className="admin-today-time">{String(b.start_time||'').slice(0,5)}</strong>
-   </div>
-  ))
- }
+<div className="admin-dashboard-intro">
+ <div><span className="admin-overline">GRAND MACHO · PANEL ADMIN</span><h2>Ringkasan operasional</h2><p>Kelola booking pelanggan dan ketersediaan jadwal dari satu tempat.</p></div>
+ <div className="admin-live-label"><span></span> Panel aktif</div>
 </div>
-
-<details className="panel admin-panel admin-collapsible">
- <summary className="admin-section-summary">
-  <h2>Sudah Dibayar</h2>
-  <span className="admin-section-count">{awaitingApproval.length}</span>
-  <span className="admin-chevron">âŒ„</span>
- </summary>
- <div className="admin-section-content">
-  {awaitingApproval.length === 0 ? <p className="hint">Tidak ada booking yang menunggu ACC.</p> : awaitingApproval.map(renderAdminBooking)}
- </div>
-</details>
-
-<details className="panel admin-panel admin-collapsible">
- <summary className="admin-section-summary">
-  <h2>Booking Terkonfirmasi</h2>
-  <span className="admin-section-count">{confirmedBookings.length}</span>
-  <span className="admin-chevron">âŒ„</span>
- </summary>
- <div className="admin-section-content">
-  {confirmedBookings.length === 0 ? <p className="hint">Belum ada booking terkonfirmasi.</p> : confirmedBookings.map(renderAdminBooking)}
- </div>
-</details>
-
-<details className="panel admin-panel admin-collapsible">
- <summary className="admin-section-summary">
-  <h2>Belum Lunas</h2>
-  <span className="admin-section-count">{unpaidBookings.length}</span>
-  <span className="admin-chevron">âŒ„</span>
- </summary>
- <div className="admin-section-content">
-  {unpaidBookings.length === 0 ? <p className="hint">Tidak ada booking yang belum lunas.</p> : unpaidBookings.map(renderAdminBooking)}
- </div>
-</details>
-
-<details className="panel admin-panel admin-collapsible">
- <summary className="admin-section-summary">
-  <h2>Arsip Booking</h2>
-  <span className="admin-section-count">{archivedBookings.length}</span>
-  <span className="admin-chevron">âŒ„</span>
- </summary>
- <div className="admin-section-content">
-  {archivedBookings.length === 0 ? <p className="hint">Arsip masih kosong.</p> : archivedBookings.map(renderAdminBooking)}
- </div>
-</details>
-<div className="panel admin-panel"><label>Tanggal</label><input type="date" min={today()} value={date} onChange={e=>setDate(e.target.value)}/><div className="slots admin-slots">{HOURS.map(h=>{const closed=closedSlots.includes(`${date}|${h}`);return <button type="button" className={`slot ${closed?'closed':''}`} key={h} onClick={()=>toggleSlot(h)}>{h}<small>{closed?'Ditutup':'Tersedia'}</small></button>})}</div><p className="hint">Hanya akun yang terdaftar pada tabel admin_users yang dapat mengubah slot.</p>{notice&&<p className="notice">{notice}</p>}</div></>}</main>}
+<div className="admin-dashboard-stats">
+ <div className="admin-dashboard-stat"><span>Jadwal hari ini</span><strong>{todayBookings.length}</strong><small>Booking terkonfirmasi</small></div>
+ <div className="admin-dashboard-stat"><span>Perlu diperiksa</span><strong>{awaitingApproval.length}</strong><small>Menunggu persetujuan</small></div>
+ <div className="admin-dashboard-stat"><span>Belum lunas</span><strong>{unpaidBookings.length}</strong><small>Menunggu pembayaran</small></div>
+ <div className="admin-dashboard-stat"><span>Booking terkonfirmasi</span><strong>{confirmedBookings.length}</strong><small>Total dalam daftar aktif</small></div>
+</div>
+<div className="admin-dashboard-grid">
+ <section className="panel admin-panel admin-today-panel">
+  <div className="admin-payments-head"><div><span className="admin-card-kicker">AGENDA</span><h2>Jadwal hari ini</h2></div><button className="light" onClick={()=>loadAdminPayments()}>Muat ulang</button></div>
+  <p className="hint">{todayBookings.length} booking terkonfirmasi hari ini.</p>
+  {todayBookings.length === 0 ? <div className="admin-empty-state"><CalendarDays size={23}/><p>Belum ada jadwal terkonfirmasi untuk hari ini.</p></div> : todayBookings.map(b => (<div className="admin-today-row" key={b.id}><div className="admin-today-info"><strong>{b.customer_name}</strong><span>{b.service_name}</span><small>WA: {b.customer_phone}</small></div><strong className="admin-today-time">{String(b.start_time||'').slice(0,5)}</strong></div>))}
+ </section>
+ <section className="panel admin-panel admin-slot-panel">
+  <div className="admin-payments-head"><div><span className="admin-card-kicker">KETERSEDIAAN</span><h2>Atur slot booking</h2></div></div>
+  <label>Tanggal</label><input type="date" min={today()} value={date} onChange={e=>setDate(e.target.value)}/>
+  <div className="slots admin-slots">{HOURS.map(h=>{const closed=closedSlots.includes(`${date}|${h}`);return <button type="button" className={`slot ${closed?'closed':''}`} key={h} onClick={()=>toggleSlot(h)}>{h}<small>{closed?'Ditutup':'Tersedia'}</small></button>})}</div>
+  <p className="hint">Pilih slot untuk membuka atau menutup jadwal pada tanggal tersebut.</p>
+  {notice&&<p className="notice">{notice}</p>}
+ </section>
+</div>
+<div className="admin-booking-groups">
+ <details className="panel admin-panel admin-collapsible" open>
+  <summary className="admin-section-summary"><div><span className="admin-card-kicker">PEMBAYARAN</span><h2>Sudah dibayar</h2></div><span className="admin-section-count">{awaitingApproval.length}</span><span className="admin-chevron"><ChevronDown size={17}/></span></summary>
+  <div className="admin-section-content">{awaitingApproval.length===0?<p className="hint">Tidak ada booking yang menunggu persetujuan.</p>:awaitingApproval.map(renderAdminBooking)}</div>
+ </details>
+ <details className="panel admin-panel admin-collapsible">
+  <summary className="admin-section-summary"><div><span className="admin-card-kicker">BOOKING</span><h2>Terkonfirmasi</h2></div><span className="admin-section-count">{confirmedBookings.length}</span><span className="admin-chevron"><ChevronDown size={17}/></span></summary>
+  <div className="admin-section-content">{confirmedBookings.length===0?<p className="hint">Belum ada booking terkonfirmasi.</p>:confirmedBookings.map(renderAdminBooking)}</div>
+ </details>
+ <details className="panel admin-panel admin-collapsible">
+  <summary className="admin-section-summary"><div><span className="admin-card-kicker">TAGIHAN</span><h2>Belum lunas</h2></div><span className="admin-section-count">{unpaidBookings.length}</span><span className="admin-chevron"><ChevronDown size={17}/></span></summary>
+  <div className="admin-section-content">{unpaidBookings.length===0?<p className="hint">Tidak ada booking yang belum lunas.</p>:unpaidBookings.map(renderAdminBooking)}</div>
+ </details>
+ <details className="panel admin-panel admin-collapsible">
+  <summary className="admin-section-summary"><div><span className="admin-card-kicker">RIWAYAT</span><h2>Arsip booking</h2></div><span className="admin-section-count">{archivedBookings.length}</span><span className="admin-chevron"><ChevronDown size={17}/></span></summary>
+  <div className="admin-section-content">{archivedBookings.length===0?<p className="hint">Arsip masih kosong.</p>:archivedBookings.map(renderAdminBooking)}</div>
+ </details>
+</div></>}</main>}
  {view==='editor'&&adminSession&&<main className="flow-page">
   <button className="back" onClick={()=>setView('admin')}>Kembali ke dashboard</button>
 
   <div className="flow-title">
    <div className="section-kicker">HOMEPAGE EDITOR</div>
    <h1>Edit <i>tampilan utama.</i></h1>
-   <p>Atur teks dan foto homepage BARBERLY. Perubahan tampil setelah disimpan.</p>
+   <p>Atur teks dan foto homepage Grand Macho Barbershop. Perubahan tampil setelah disimpan.</p>
   </div>
 
   <div className="panel admin-panel editor-section">
@@ -936,7 +966,7 @@ async function loadAdminPayments(sessionOverride=adminSession){
 
   <div className="panel admin-panel editor-section">
    <h2>05. Jam Operasional</h2>
-   <p className="hint">Atur jam buka dan tutup BARBERLY. Pengaturan ini berlaku setiap hari dan otomatis digunakan untuk semua tanggal booking.</p>
+   <p className="hint">Atur jam buka dan tutup Grand Macho Barbershop. Pengaturan ini berlaku setiap hari dan otomatis digunakan untuk semua tanggal booking.</p>
    <label>Jam buka</label>
    <input type="time" step="3600" value={editorDraft.operatingHours.open} onChange={e=>updateEditorField('operatingHours','open',e.target.value)}/>
    <label>Jam tutup</label>
@@ -951,42 +981,3 @@ async function loadAdminPayments(sessionOverride=adminSession){
 }
 
 createRoot(document.getElementById('root')).render(<App/>);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
